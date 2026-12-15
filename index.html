@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIGM Banano – Demo interactiva</title>
+<style>
+:root{--bg:#f4f7f2;--card:#fff;--tx:#1f2a1f;--mut:#667366;--ok:#2e7d32;--bad:#d32f2f;--br:#dfe6dc;--ac:#2e7d32}
+@media(prefers-color-scheme:dark){:root{--bg:#141a14;--card:#1e271e;--tx:#e8efe6;--mut:#9aa89a;--ok:#66bb6a;--bad:#ef5350;--br:#2f3b2f;--ac:#66bb6a}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx);line-height:1.5}
+header{padding:28px 20px 8px;text-align:center}h1{margin:0;font-size:1.7rem}header p{color:var(--mut);margin:6px 0 0}
+main{display:flex;flex-wrap:wrap;gap:28px;justify-content:center;padding:20px;max-width:1000px;margin:auto}
+.steps{flex:1 1 300px;max-width:420px}.steps h2{font-size:1.1rem}
+.step{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--br);border-radius:12px;padding:12px 14px;margin-bottom:10px;color:var(--tx);cursor:pointer;font:inherit}
+.step.on{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac) inset}.step b{display:block}.step span{color:var(--mut);font-size:.9rem}
+.phone{flex:0 0 330px;width:330px;border:8px solid #222;border-radius:32px;background:var(--bg);overflow:hidden}
+.bar{background:var(--ac);color:#fff;padding:12px;text-align:center;font-weight:700}
+.view{padding:12px;min-height:430px}.tabs{display:flex;border-top:1px solid var(--br);background:var(--card)}
+.tabs button{flex:1;border:0;background:none;padding:12px 4px;color:var(--mut);font:inherit;cursor:pointer}.tabs button.on{color:var(--ac);font-weight:700}
+.c{background:var(--card);border:1px solid var(--br);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.c small{color:var(--mut);display:block;font-size:.72rem;letter-spacing:.04em}.big{font-size:2rem;font-weight:700}
+.row{display:flex;gap:10px}.row .c{flex:1}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.ctl{margin-top:8px;font-size:.85rem}.ctl input{width:100%}
+button.act{width:100%;padding:10px;border:0;border-radius:10px;background:var(--ac);color:#fff;font:inherit;cursor:pointer;margin-top:6px}
+button.act:disabled{opacity:.6}select{width:100%;padding:8px;font:inherit;border-radius:8px}
+ul{margin:0;padding:0;list-style:none;font-size:.85rem;max-height:210px;overflow:auto}li{padding:5px 0;border-bottom:1px solid var(--br)}
+.fan{display:inline-block}.fan.spin{animation:s .6s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+footer{text-align:center;color:var(--mut);font-size:.8rem;padding:10px 20px 30px}
+</style>
+</head>
+<body>
+<header>
+<h1>🌿 SIGM – Sistema de Ventilación de Banano</h1>
+<p>Control de temperatura para el transporte de banano · ESP32 + Android</p>
+</header>
+<main>
+<section class="steps">
+<h2>Recorrido (toca un paso)</h2>
+<button class="step on" data-t="d"><b>1. El ESP32 mide</b><span>Un sensor DHT22 lee temperatura y humedad dentro del contenedor y las muestra en una pantalla LCD.</span></button>
+<button class="step" data-t="d"><b>2. Ventilación automática</b><span>El ESP32 enciende el ventilador a 26 °C o más y lo apaga a 24 °C o menos. Rango normal: 21–24 °C.</span></button>
+<button class="step" data-t="d"><b>3. Envío por Bluetooth</b><span>Cada segundo manda “temperatura,humedad” a la app Android, que muestra el estado en tiempo real.</span></button>
+<button class="step" data-t="c"><b>4. Clima exterior</b><span>Con internet, la app consulta el clima de la ciudad elegida (Open-Meteo). Sin internet, muestra los últimos datos guardados.</span></button>
+<button class="step" data-t="p"><b>5. Historial y reporte</b><span>La app guarda las lecturas del viaje y las comparte como reporte de texto.</span></button>
+<p style="color:var(--mut);font-size:.85rem">Prueba: mueve el control de temperatura o pulsa “Iniciar simulación (5 s)”.</p>
+</section>
+
+<section class="phone">
+<div class="bar" id="ttl">SIGM Banano</div>
+<div class="view" id="v"></div>
+<nav class="tabs">
+<button data-t="d" class="on">📊 Dashboard</button><button data-t="c">☁️ Clima</button><button data-t="p">📈 Predicción</button>
+</nav>
+</section>
+</main>
+<footer>Demo con datos simulados. En el proyecto real, los datos vienen del ESP32 por Bluetooth.</footer>
+
+<script>
+var temp=24.5,hum=68,fan=false,sim=0,tab="d",hist=[],mn=99,mx=-99,city="Guayaquil";
+var cities={"Guayaquil":[29.1,74],"Quito":[15.4,66],"Machala":[28.3,78],"Cuenca":[14.2,70]};
+var v=document.getElementById("v");
+function tick(){
+  if(sim>0){sim--;temp=27;hum=80;fan=true;if(sim==0){fan=false;}}
+  else{
+    if(temp>=26)fan=true;else if(temp<=24)fan=false;
+    temp+=(fan?-0.35:0.12)+(Math.random()-.5)*0.12;
+    hum=Math.min(85,Math.max(45,hum+(Math.random()-.5)*1.5));
+  }
+  mn=Math.min(mn,temp);mx=Math.max(mx,temp);
+  var t=new Date().toLocaleTimeString("es-EC");
+  hist.unshift(t+" · "+temp.toFixed(1)+" °C · "+hum.toFixed(0)+" % · V:"+(fan?"ON":"OFF"));
+  if(hist.length>40)hist.pop();
+  render(false);
+}
+function stT(){return temp>=26?["Alta (≥ 26 °C)","bad"]:(temp>=21&&temp<=24?["Normal (21–24 °C)","ok"]:["Intermedia","ok"])}
+function stH(){return hum<40?"Baja":hum>80?"Alta":"Normal"}
+function render(full){
+  if(tab=="d"){
+    if(full||!document.getElementById("t")){
+      v.innerHTML='<div class="row"><div class="c"><small>🌡️ TEMPERATURA</small><div class="big" id="t"></div><div id="te"></div></div>'+
+      '<div class="c"><small>💧 HUMEDAD</small><div class="big" id="h"></div><div id="he"></div></div></div>'+
+      '<div class="c"><small>🌀 VENTILADOR</small><b><span class="fan" id="f">🌀</span> <span id="fs"></span></b></div>'+
+      '<div class="c" id="cond"></div><div class="c"><small>📊 REGISTRO DE HOY</small><span id="mm"></span></div>'+
+      '<div class="c"><small>🟢 SISTEMA</small><span class="ok">Conectado (ESP32_SIGM)</span>'+
+      '<div class="ctl">Temperatura de prueba: <input id="sl" type="range" min="18" max="32" step="0.5"></div>'+
+      '<button class="act" id="sb">Iniciar simulación (5 s)</button></div>';
+      document.getElementById("sl").oninput=function(e){temp=parseFloat(e.target.value);sim=0;};
+      document.getElementById("sb").onclick=function(){sim=5;};
+    }
+    var s=stT(),$=function(i){return document.getElementById(i)};
+    $("t").textContent=temp.toFixed(1)+" °C";$("h").textContent=hum.toFixed(0)+" %";
+    $("te").textContent=s[0];$("te").className=s[1];$("he").textContent=stH();
+    $("fs").textContent=fan?"ENCENDIDO":"APAGADO";$("f").className="fan"+(fan?" spin":"");
+    var okc=temp<=24&&hum>=40&&hum<=80;
+    $("cond").innerHTML=okc?'<span class="ok">Las condiciones actuales son adecuadas para la conservación del banano.</span>':'<span class="bad">Las condiciones NO son óptimas. Se está ventilando.</span>';
+    $("mm").textContent="Mín: "+mn.toFixed(1)+" °C · Máx: "+mx.toFixed(1)+" °C";
+    $("sb").disabled=sim>0;$("sb").textContent=sim>0?"Simulación en curso…":"Iniciar simulación (5 s)";
+    if(document.activeElement!==$("sl"))$("sl").value=Math.min(32,Math.max(18,temp));
+  }else if(full){
+    if(tab=="c"){
+      var o=Object.keys(cities).map(function(k){return '<option'+(k==city?' selected':'')+'>'+k+'</option>'}).join("");
+      v.innerHTML='<div class="c"><small>CIUDAD</small><select id="sel">'+o+'</select></div>'+
+      '<div class="row"><div class="c"><small>🌡️ EXTERIOR</small><div class="big">'+cities[city][0]+' °C</div></div>'+
+      '<div class="c"><small>💧 HUMEDAD</small><div class="big">'+cities[city][1]+' %</div></div></div>'+
+      '<div class="c"><small>FUENTE</small>Datos de ejemplo. La app usa Open-Meteo y, sin internet, muestra los últimos datos guardados.</div>';
+      document.getElementById("sel").onchange=function(e){city=e.target.value;render(true);};
+    }else{
+      v.innerHTML='<div class="c"><small>📈 HISTORIAL DEL VIAJE</small><ul id="hl"></ul></div>'+
+      '<button class="act" onclick="alert(\'En la app, aquí se abre el menú de compartir con el reporte del viaje.\')">📤 Compartir reporte</button>';
+    }
+  }
+  if(tab=="p"){var l=document.getElementById("hl");if(l)l.innerHTML=hist.map(function(x){return "<li>"+x+"</li>"}).join("");}
+}
+function go(t){
+  tab=t;
+  document.querySelectorAll(".tabs button").forEach(function(b){b.classList.toggle("on",b.dataset.t==t)});
+  render(true);
+}
+document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){go(b.dataset.t)}});
+document.querySelectorAll(".step").forEach(function(b){b.onclick=function(){
+  document.querySelectorAll(".step").forEach(function(x){x.classList.remove("on")});b.classList.add("on");go(b.dataset.t);}});
+render(true);setInterval(tick,1000);
+</script>
+</body>
+</html>
